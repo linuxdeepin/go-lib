@@ -1,3 +1,9 @@
+golang-github-linuxdeepin-go-lib (6.3.3) unstable; urgency=medium
+
+  * Release 6.3.3
+
+ -- Fangxun Zhao <zhaofangxun@uniontech.com>  Wed, 30 Dec 2026 15:37:24 +0800
+
 golang-github-linuxdeepin-go-lib (6.3.2) unstable; urgency=medium
 
   * Release 6.3.2
