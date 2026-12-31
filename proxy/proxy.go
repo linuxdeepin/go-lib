@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2018 - 2022 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2018 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -120,20 +120,12 @@ func showEnv(envName string) {
 func updateProxyEnvs() {
 	logger.Debug("update proxy environment variables...")
 
-	os.Unsetenv(envHttpProxy)
-	os.Unsetenv(envHttpsProxy)
-	os.Unsetenv(envFtpProxy)
-	os.Unsetenv(envSocksProxy)
-	os.Unsetenv(envAutoProxy)
-	os.Unsetenv(envAllProxy)
-	os.Unsetenv(envNoProxy)
-	systemdAndDbusUnSetEnv(envHttpProxy)
-	systemdAndDbusUnSetEnv(envHttpsProxy)
-	systemdAndDbusUnSetEnv(envFtpProxy)
-	systemdAndDbusUnSetEnv(envSocksProxy)
-	systemdAndDbusUnSetEnv(envAutoProxy)
-	systemdAndDbusUnSetEnv(envAllProxy)
-	systemdAndDbusUnSetEnv(envNoProxy)
+	for _, env := range []string{
+		envHttpProxy, envHttpsProxy, envFtpProxy, envSocksProxy,
+		envAutoProxy, envAllProxy, envNoProxy,
+	} {
+		clearEnv(env)
+	}
 	proxyMode := proxySettings.GetString(gkeyProxyMode)
 	switch proxyMode {
 	case proxyModeNone:
@@ -156,6 +148,30 @@ func updateProxyEnvs() {
 		}
 	}
 	showEnvs()
+}
+
+// Replaced in the tests.
+var (
+	unsetSessionEnv = systemdAndDbusUnSetEnv
+	unsetSystemdEnv = systemdUnSetEnv
+)
+
+// clearEnv removes a variable that is set, and leaves D-Bus and systemd alone when it is not.
+// D-Bus cannot remove a variable from the activation environment, only make it empty, and it
+// passes the empty value on to systemd, where it may arrive after UnsetEnvironment. Clearing a
+// variable nobody has set would so create an empty one, e.g. `http_proxy=`. For the same
+// reason a variable that is empty already is only removed from systemd.
+func clearEnv(env string) {
+	value, ok := os.LookupEnv(env)
+	if !ok {
+		return
+	}
+	os.Unsetenv(env)
+	if value == "" {
+		unsetSystemdEnv(env)
+	} else {
+		unsetSessionEnv(env)
+	}
 }
 
 func doSetEnv(env, value string) {
@@ -205,13 +221,23 @@ func systemdAndDbusUnSetEnv(env string) {
 	}
 
 	// dbus will register with systemd when cleaning environment variables, so systemd needs to be cleaned up at the end
+	systemdUnSetEnv(env)
+
+	logger.Debug("unset dbus and systemd env")
+}
+
+func systemdUnSetEnv(env string) {
+	bus, err := dbus.SessionBus()
+	if err != nil {
+		logger.Warning(err)
+		return
+	}
+
 	systemdObj := bus.Object("org.freedesktop.systemd1", "/org/freedesktop/systemd1")
 	err = systemdObj.Call("org.freedesktop.systemd1.Manager.UnsetEnvironment", 0, []string{env}).Err
 	if err != nil {
 		logger.Warning(err)
 	}
-
-	logger.Debug("unset dbus and systemd env")
 }
 
 func getProxyValue(proxyType string, protocol string) (proxyValue string) {
